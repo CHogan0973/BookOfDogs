@@ -200,18 +200,43 @@ function NS.AnnounceAcct()
   return true
 end
 
--- how to show a voter: a character's name, or for an account the characters we know on it
-function NS.VoterName(who)
+-- Remember which character actually cast an account's vote on an entry (live votes
+-- and your own). Kept on this computer only; it just picks the name to show.
+function NS.NoteVoter(e, acctKey, who)
+  if not (e and NS.IsAcctKey(acctKey) and type(who) == "string") then return end
+  local disp = NS.Display(who)
+  if not disp or disp == "" then return end
+  e.vc = e.vc or {}
+  e.vc[acctKey] = disp
+end
+
+-- how to show a voter: a character's name. For an account (several characters, one
+-- vote) show, in order of preference:
+--   1. the character who cast this vote, when we saw it happen
+--   2. the account's most active character in the Book (adds, edits, votes cast),
+--      which is normally the person's main
+--   3. the first known character alphabetically
+function NS.VoterName(who, e)
   if not NS.IsAcctKey(who) then return NS.Display(who) end
+  if e and e.vc and e.vc[who] then return e.vc[who] end
   local h, db, found = who:sub(2), NS.DB(), {}
   for _, disp in pairs(db and db.names or {}) do
     local k = (disp:gsub("%s", ""):lower())
-    if db.acct[k] == h and not found[disp] then found[disp] = true end
+    if db.acct[k] == h and not found[disp] then found[disp] = 0 end
   end
   local list = {}
   for disp in pairs(found) do list[#list + 1] = disp end
-  table.sort(list)
   if #list == 0 then return "Unknown player" end
-  -- several characters on one account: show just one name (it's still one vote)
+  if #list > 1 then
+    for _, en in pairs(db.e or {}) do
+      if found[en.a] then found[en.a] = found[en.a] + 2 end
+      if en.ed and found[en.ed] then found[en.ed] = found[en.ed] + 1 end
+      if en.vc and en.vc[who] and found[en.vc[who]] then found[en.vc[who]] = found[en.vc[who]] + 1 end
+    end
+  end
+  table.sort(list, function(a, b)
+    if found[a] ~= found[b] then return found[a] > found[b] end
+    return a < b
+  end)
   return list[1]
 end

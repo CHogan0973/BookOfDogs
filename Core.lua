@@ -681,6 +681,7 @@ function NS.Vote(id, val)
   if (NS.VoteOf(e, me) or 0) == val then return end
   local m = math.max(now(), (e.m or 0) + 1)
   if NS.ApplyVote(id, acct and NS.AcctKey(acct) or me, val, m) then
+    if acct then NS.NoteVoter(e, NS.AcctKey(acct), NS.MyFull() or me) end
     NS.Send(("V\t%s\t%d\t%d\t%s"):format(id, val, m, acct or ""))
   end
 end

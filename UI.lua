@@ -373,7 +373,7 @@ local function votersOf(id)
   local ups, downs = {}, {}
   if e and e.v then
     for who, v in pairs(e.v) do
-      local short = NS.VoterName(who)
+      local short = NS.VoterName(who, e)
       if v > 0 then ups[#ups + 1] = short else downs[#downs + 1] = short end
     end
   end

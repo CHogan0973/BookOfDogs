@@ -240,7 +240,9 @@ handlers.V = function(sender, id, val, m, acct)
   elseif NS.REQUIRE_BTAG and not NS.AcctOf(sender) then
     return -- untagged votes aren't accepted any more
   end
-  NS.ApplyVote(id, voter, val, m)
+  if NS.ApplyVote(id, voter, val, m) and voter ~= sender then
+    NS.NoteVoter(NS.DB().e[id], voter, NS.senderDisplay or sender)
+  end
 end
 -- a character saying which account it is (sent at login)
 handlers.I = function(sender, acct) NS.LearnAcct(sender, acct, true) end
