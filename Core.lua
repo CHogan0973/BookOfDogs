@@ -282,9 +282,21 @@ end
 
 function NS.IsEditor(who)
   local id = NS.Id(who)
-  local r = id and db and db.ed and db.ed[id]
+  if not (id and db and db.ed) then return false end
+  local r = db.ed[id]
+  -- Forever is realmless: the realm stored with an editor often isn't the realm their
+  -- own game (or their chat messages) reports. A full name ("First Last") is unique,
+  -- so match editors by full name and ignore the realm.
+  local fullName = id:match("^[^%-]+")
+  if fullName:find(" ", 1, true) then
+    if r and r.v == 1 then return true end
+    local want = fullName:lower()
+    for k, rec in pairs(db.ed) do
+      if type(rec) == "table" and rec.v == 1 and (k:match("^[^%-]+") or ""):lower() == want then return true end
+    end
+    return false
+  end
   if not r or r.v ~= 1 then return false end
-  if id:match("^[^%-]+"):find(" ", 1, true) then return true end
   -- Single-name characters are valid on Classic. An unresolved Forever alias
   -- must never grant rights to someone who only shares the first name.
   return rosterReady and not rosterHasSurnames and rankOf[id] ~= nil
@@ -295,7 +307,7 @@ function NS.Editors()
   for id, r in pairs(db.ed) do
     if r.v == 1 then
       local name, realm = id:match("^([^%-]+)%-(.*)$")
-      out[#out + 1] = realm == NS.MyRealm() and name or id
+      out[#out + 1] = name or id -- realm hidden: editors match by name
     end
   end
   table.sort(out); return out
@@ -318,10 +330,28 @@ function NS.SetEditor(name, on)
     print("|cff" .. NS.GOLD .. "Book of Dogs|r: |cffff5555more than one " .. typed .. " is in <Dog>. Type the full name, like \"" .. typed .. " Surname\".|r")
     return
   end
+  local function sameName(k) return (k:match("^[^%-]+") or ""):lower() == (key:match("^[^%-]+") or ""):lower() end
   if on and rankOf[key] == nil then
     -- a first name alone: use the one guild member with it
     if not typed:find(" ") and firstCount[key] == 1 then
       for k in pairs(rankOf) do if firstId(k) == key then key = k; break end end
+    else
+      -- a full name: the guild member with that name, whatever realm the roster gives
+      for k in pairs(rankOf) do if sameName(k) then key = k; break end end
+    end
+  end
+  if not on then
+    -- removing: clear every stored record for this name (older ones may carry a realm)
+    local done
+    for k, rec in pairs(db.ed) do
+      if type(rec) == "table" and rec.v == 1 and sameName(k) then
+        local mm = math.max(now(), (rec.m or 0) + 1)
+        if NS.ApplyEditor(k, 0, mm) then NS.Send(table.concat({"G", k, 0, mm}, "\t")); done = true end
+      end
+    end
+    if done then
+      print(("|cff%sBook of Dogs|r: %s is no longer an editor."):format(NS.GOLD, NS.Display(key)))
+      return true
     end
   end
   if on and rankOf[key] == nil and next(rankOf) ~= nil then
